@@ -1,0 +1,723 @@
+
+import { useEffect, useState } from 'react';
+
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// ========================================
+// 1. TIPOS DE DATOS
+// ========================================
+
+type Especie = 'Perro' | 'Gato' | 'Ave' | 'Otro';
+
+type Estado = 'Perdido' | 'Encontrado';
+
+type FiltroEspecie = 'Todos' | Especie;
+
+type FiltroEstado = 'Perdidas' | 'Encontradas' | 'Todas';
+
+type Mascota = {
+  id: number;
+  nombre: string;
+  ubicacion: string;
+  especie: Especie;
+  estado: Estado;
+};
+
+// ========================================
+// 2. CONFIGURACIONES
+// ========================================
+
+const CLAVE_GUARDADO = 'huellitas_mascotas';
+
+const especies: Especie[] = [
+  'Perro',
+  'Gato',
+  'Ave',
+  'Otro',
+];
+
+const filtrosEspecie: FiltroEspecie[] = [
+  'Todos',
+  'Perro',
+  'Gato',
+  'Ave',
+  'Otro',
+];
+
+const filtrosEstado: FiltroEstado[] = [
+  'Perdidas',
+  'Encontradas',
+  'Todas',
+];
+
+const emojis: Record<Especie, string> = {
+  Perro: '🐶',
+  Gato: '🐱',
+  Ave: '🦜',
+  Otro: '🐾',
+};
+
+// Mascotas que aparecerán la primera vez
+const mascotasIniciales: Mascota[] = [
+  {
+    id: 1,
+    nombre: 'Luna',
+    ubicacion: 'Parque del barrio',
+    especie: 'Perro',
+    estado: 'Perdido',
+  },
+  {
+    id: 2,
+    nombre: 'Michi',
+    ubicacion: 'Centro de Guayaquil',
+    especie: 'Gato',
+    estado: 'Perdido',
+  },
+  {
+    id: 3,
+    nombre: 'Paco',
+    ubicacion: 'Barrio del norte',
+    especie: 'Ave',
+    estado: 'Perdido',
+  },
+];
+
+// ========================================
+// 3. APLICACIÓN PRINCIPAL
+// ========================================
+
+export default function Index() {
+
+  // Lista de mascotas
+  const [mascotas, setMascotas] =
+    useState<Mascota[]>(mascotasIniciales);
+
+  // Datos del formulario
+  const [nombre, setNombre] = useState('');
+  const [ubicacion, setUbicacion] = useState('');
+  const [especie, setEspecie] = useState<Especie>('Perro');
+
+  // Filtros
+  const [filtroEspecie, setFiltroEspecie] =
+    useState<FiltroEspecie>('Todos');
+
+  const [filtroEstado, setFiltroEstado] =
+    useState<FiltroEstado>('Perdidas');
+
+  // Mensajes y almacenamiento
+  const [mensaje, setMensaje] = useState('');
+  const [datosCargados, setDatosCargados] = useState(false);
+  const [errorLectura, setErrorLectura] = useState(false);
+  const [errorGuardado, setErrorGuardado] = useState(false);
+
+  // ========================================
+  // 4. CARGAR MASCOTAS GUARDADAS
+  // ========================================
+
+  useEffect(() => {
+    let activo = true;
+
+    async function cargarMascotas() {
+      try {
+        let datos: string | null;
+
+        if (Platform.OS === 'web') {
+          datos = window.localStorage.getItem(CLAVE_GUARDADO);
+        } else {
+          datos = await AsyncStorage.getItem(CLAVE_GUARDADO);
+        }
+
+        if (datos !== null) {
+          const lista = JSON.parse(datos);
+
+          if (!Array.isArray(lista)) {
+            throw new Error('Datos guardados no válidos');
+          }
+
+          if (activo) {
+            setMascotas(lista as Mascota[]);
+          }
+        }
+
+      } catch (error) {
+        console.error('Error al cargar mascotas:', error);
+
+        if (activo) {
+          setErrorLectura(true);
+        }
+
+      } finally {
+        if (activo) {
+          setDatosCargados(true);
+        }
+      }
+    }
+
+    cargarMascotas();
+
+    return () => {
+      activo = false;
+    };
+
+  }, []);
+
+  // ========================================
+  // 5. GUARDAR MASCOTAS AUTOMÁTICAMENTE
+  // ========================================
+
+  useEffect(() => {
+
+    // No guardar antes de terminar la carga
+    if (!datosCargados || errorLectura) {
+      return;
+    }
+
+    async function guardarMascotas() {
+      try {
+        const datos = JSON.stringify(mascotas);
+
+        if (Platform.OS === 'web') {
+          window.localStorage.setItem(
+            CLAVE_GUARDADO,
+            datos
+          );
+        } else {
+          await AsyncStorage.setItem(
+            CLAVE_GUARDADO,
+            datos
+          );
+        }
+
+        setErrorGuardado(false);
+        console.log('Mascotas guardadas correctamente');
+
+      } catch (error) {
+        console.error('Error al guardar:', error);
+        setErrorGuardado(true);
+      }
+    }
+
+    guardarMascotas();
+
+  }, [mascotas, datosCargados, errorLectura]);
+
+  // ========================================
+  // 6. CONTADORES
+  // ========================================
+
+  const perdidas = mascotas.filter(
+    mascota => mascota.estado === 'Perdido'
+  ).length;
+
+  const encontradas = mascotas.filter(
+    mascota => mascota.estado === 'Encontrado'
+  ).length;
+
+  // ========================================
+  // 7. FILTRAR MASCOTAS
+  // ========================================
+
+  const mascotasFiltradas = mascotas.filter((mascota) => {
+
+    const coincideEspecie =
+      filtroEspecie === 'Todos' ||
+      mascota.especie === filtroEspecie;
+
+    const coincideEstado =
+      filtroEstado === 'Todas' ||
+      (filtroEstado === 'Perdidas' &&
+        mascota.estado === 'Perdido') ||
+      (filtroEstado === 'Encontradas' &&
+        mascota.estado === 'Encontrado');
+
+    return coincideEspecie && coincideEstado;
+  });
+
+  // ========================================
+  // 8. REGISTRAR MASCOTA
+  // ========================================
+
+  function publicarMascota() {
+
+    if (!nombre.trim() || !ubicacion.trim()) {
+      setMensaje('⚠️ Completa todos los campos');
+      return;
+    }
+
+    const nuevaMascota: Mascota = {
+      id: Date.now() + Math.random(),
+      nombre: nombre.trim(),
+      ubicacion: ubicacion.trim(),
+      especie: especie,
+      estado: 'Perdido',
+    };
+
+    setMascotas(actuales => [
+      nuevaMascota,
+      ...actuales
+    ]);
+
+    setNombre('');
+    setUbicacion('');
+    setEspecie('Perro');
+
+    setFiltroEspecie('Todos');
+    setFiltroEstado('Perdidas');
+
+    setMensaje('✅ ¡Mascota registrada!');
+  }
+
+  // ========================================
+  // 9. CAMBIAR ESTADO DE UNA MASCOTA
+  // ========================================
+
+  function cambiarEstado(id: number) {
+
+    setMascotas(actuales =>
+      actuales.map(mascota => {
+
+        if (mascota.id === id) {
+          const nuevoEstado: Estado =
+            mascota.estado === 'Perdido'
+              ? 'Encontrado'
+              : 'Perdido';
+
+          return {
+            ...mascota,
+            estado: nuevoEstado,
+          };
+        }
+
+        return mascota;
+      })
+    );
+  }
+
+  // ========================================
+  // 10. PANTALLA DE CARGA
+  // ========================================
+
+  if (!datosCargados) {
+    return (
+      <View style={styles.pantallaCarga}>
+        <Text style={styles.titulo}>
+          🐾 Huellitas Alert
+        </Text>
+
+        <Text>Cargando mascotas...</Text>
+      </View>
+    );
+  }
+
+  // ========================================
+  // 11. INTERFAZ DE LA APLICACIÓN
+  // ========================================
+
+  return (
+    <ScrollView contentContainerStyle={styles.contenedor}>
+
+      <Text style={styles.titulo}>
+        🐾 Huellitas Alert
+      </Text>
+
+      <Text style={styles.descripcion}>
+        Tu comunidad ayuda a encontrar mascotas perdidas.
+      </Text>
+
+      {/* RESUMEN */}
+
+      <View style={styles.resumen}>
+
+        <Text style={styles.contador}>
+          🔴 Perdidas: {perdidas}
+        </Text>
+
+        <Text style={styles.contador}>
+          🟢 Encontradas: {encontradas}
+        </Text>
+
+      </View>
+
+      {/* AVISOS DE ALMACENAMIENTO */}
+
+      {errorLectura && (
+        <Text style={styles.aviso}>
+          ⚠️ No se pudieron cargar los datos guardados.
+          No se guardarán cambios hasta corregir el error.
+        </Text>
+      )}
+
+      {errorGuardado && (
+        <Text style={styles.aviso}>
+          ⚠️ No se pudieron guardar los cambios.
+        </Text>
+      )}
+
+      {/* FILTRO POR ESPECIE */}
+
+      <Text style={styles.subtitulo}>
+        Explorar por especie
+      </Text>
+
+      <View style={styles.opciones}>
+
+        {filtrosEspecie.map(tipo => (
+
+          <Pressable
+            key={tipo}
+            style={[
+              styles.opcion,
+              filtroEspecie === tipo && styles.opcionActiva
+            ]}
+            onPress={() => setFiltroEspecie(tipo)}
+          >
+            <Text style={styles.textoOpcion}>
+              {tipo}
+            </Text>
+          </Pressable>
+
+        ))}
+
+      </View>
+
+      {/* FILTRO POR ESTADO */}
+
+      <Text style={styles.subtitulo}>
+        Estado de las mascotas
+      </Text>
+
+      <View style={styles.opciones}>
+
+        {filtrosEstado.map(estado => (
+
+          <Pressable
+            key={estado}
+            style={[
+              styles.opcion,
+              filtroEstado === estado && styles.opcionActiva
+            ]}
+            onPress={() => setFiltroEstado(estado)}
+          >
+            <Text style={styles.textoOpcion}>
+              {estado}
+            </Text>
+          </Pressable>
+
+        ))}
+
+      </View>
+
+      {/* RESULTADOS */}
+
+      <Text style={styles.detalle}>
+        Mostrando {mascotasFiltradas.length} reportes
+      </Text>
+
+      {mascotasFiltradas.map(mascota => (
+
+        <View key={mascota.id} style={styles.tarjeta}>
+
+          <Text style={styles.foto}>
+            {emojis[mascota.especie]}
+          </Text>
+
+          <Text style={styles.nombre}>
+            {mascota.nombre}
+          </Text>
+
+          <Text style={styles.detalle}>
+            Especie: {mascota.especie}
+          </Text>
+
+          <Text style={styles.detalle}>
+            📍 {mascota.ubicacion}
+          </Text>
+
+          <Text style={[
+            styles.estado,
+            mascota.estado === 'Encontrado' &&
+              styles.estadoEncontrado
+          ]}>
+            {mascota.estado === 'Perdido'
+              ? '🔴 Perdido'
+              : '🟢 Encontrado'}
+          </Text>
+
+          <Pressable
+            style={styles.botonEstado}
+            onPress={() => cambiarEstado(mascota.id)}
+          >
+            <Text style={styles.textoEstado}>
+              {mascota.estado === 'Perdido'
+                ? '✓ Marcar como encontrado'
+                : '↩ Volver a marcar como perdido'}
+            </Text>
+          </Pressable>
+
+        </View>
+
+      ))}
+
+      {/* SIN RESULTADOS */}
+
+      {mascotasFiltradas.length === 0 && (
+
+        <View style={styles.tarjeta}>
+          <Text style={styles.detalle}>
+            No hay mascotas en esta categoría.
+          </Text>
+        </View>
+
+      )}
+
+      {/* FORMULARIO */}
+
+      <Text style={styles.subtitulo}>
+        Reportar una mascota
+      </Text>
+
+      <Text style={styles.etiqueta}>
+        Nombre de la mascota
+      </Text>
+
+      <TextInput
+        style={styles.entrada}
+        placeholder="Ejemplo: Rocky"
+        value={nombre}
+        onChangeText={setNombre}
+      />
+
+      <Text style={styles.etiqueta}>
+        Última ubicación
+      </Text>
+
+      <TextInput
+        style={styles.entrada}
+        placeholder="Ejemplo: Parque Samanes"
+        value={ubicacion}
+        onChangeText={setUbicacion}
+      />
+
+      <Text style={styles.etiqueta}>
+        Tipo de mascota:
+      </Text>
+
+      <View style={styles.opciones}>
+
+        {especies.map(tipo => (
+
+          <Pressable
+            key={tipo}
+            style={[
+              styles.opcion,
+              especie === tipo && styles.opcionActiva
+            ]}
+            onPress={() => setEspecie(tipo)}
+          >
+            <Text style={styles.textoOpcion}>
+              {emojis[tipo]} {tipo}
+            </Text>
+          </Pressable>
+
+        ))}
+
+      </View>
+
+      <Pressable
+        style={styles.boton}
+        onPress={publicarMascota}
+      >
+        <Text style={styles.textoBoton}>
+          Publicar reporte
+        </Text>
+      </Pressable>
+
+      <Text style={styles.mensaje}>
+        {mensaje}
+      </Text>
+
+    </ScrollView>
+  );
+}
+
+// ========================================
+// 12. ESTILOS
+// ========================================
+
+const styles = StyleSheet.create({
+
+  pantallaCarga: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F6F8F5',
+    gap: 20,
+  },
+
+  contenedor: {
+    flexGrow: 1,
+    backgroundColor: '#F6F8F5',
+    padding: 25,
+    gap: 15,
+  },
+
+  titulo: {
+    fontSize: 30,
+    fontWeight: 'bold',
+    color: '#24754B',
+    textAlign: 'center',
+  },
+
+  descripcion: {
+    fontSize: 16,
+    color: '#444444',
+    textAlign: 'center',
+  },
+
+  resumen: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-around',
+    backgroundColor: '#FFFFFF',
+    padding: 18,
+    borderRadius: 12,
+    gap: 10,
+  },
+
+  contador: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333333',
+  },
+
+  subtitulo: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#24754B',
+  },
+
+  opciones: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+
+  opcion: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: '#DDDDDD',
+    borderRadius: 12,
+    padding: 12,
+  },
+
+  opcionActiva: {
+    backgroundColor: '#E0F0E3',
+    borderColor: '#24754B',
+  },
+
+  textoOpcion: {
+    fontSize: 15,
+    color: '#333333',
+    fontWeight: '500',
+  },
+
+  tarjeta: {
+    backgroundColor: '#FFFFFF',
+    padding: 20,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: '#DDE7DF',
+    gap: 10,
+  },
+
+  foto: {
+    fontSize: 45,
+  },
+
+  nombre: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#24754B',
+  },
+
+  detalle: {
+    fontSize: 15,
+    color: '#555555',
+  },
+
+  estado: {
+    color: '#CC3333',
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
+
+  estadoEncontrado: {
+    color: '#24754B',
+  },
+
+  botonEstado: {
+    backgroundColor: '#E0F0E3',
+    padding: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+
+  textoEstado: {
+    color: '#24754B',
+    fontSize: 15,
+    fontWeight: 'bold',
+    textAlign: 'center',
+  },
+
+  etiqueta: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: '#333333',
+  },
+
+  entrada: {
+    backgroundColor: '#FFFFFF',
+    padding: 15,
+    borderWidth: 1,
+    borderColor: '#CCCCCC',
+    borderRadius: 10,
+    fontSize: 16,
+  },
+
+  boton: {
+    backgroundColor: '#24754B',
+    padding: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+
+  textoBoton: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+
+  mensaje: {
+    fontSize: 15,
+    color: '#24754B',
+    textAlign: 'center',
+  },
+
+  aviso: {
+    backgroundColor: '#FFF0D6',
+    color: '#8B4900',
+    padding: 12,
+    borderRadius: 10,
+  },
+
+});
